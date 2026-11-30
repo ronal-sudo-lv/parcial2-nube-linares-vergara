@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Parcial 2 — Microservicios Resilientes, Observables y Seguros</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 920px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; color: #1f2937; }
+    h1, h2 { color: #0f172a; }
+    .card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1rem; background: #f9fafb; }
+    code { background: #e5e7eb; padding: 0.15rem 0.35rem; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <h1>Parcial 2 — Segundo Corte (35 %)</h1>
+  <p><strong>Asignatura:</strong> Lenguajes de Programación para Aplicaciones de Nube (1534) — Politécnico Internacional I.E.S.</p>
+  <p><strong>Docente:</strong> Edgar Humberto Angel Millán</p>
+
+  <div class="card">
+    <h2>Arquitectura y Alcance</h2>
+    <p>Sistema de microservicios en Python 3.13, FastAPI, Pydantic v2, <code>httpx</code>, <code>PyJWT</code>, OpenTelemetry y Docker Compose v2, con punto de entrada único, BFF con agregación asíncrona, resiliencia y observabilidad.</p>
+  </div>
+
+  <div class="card">
+    <h2>Entregables incluidos</h2>
+    <ul>
+      <li>Documento técnico PDF (máximo 12 páginas) y declaración de uso de herramientas.</li>
+      <li>Carpeta <code>/docs</code> con diagramas fuente (<code>.mmd</code> / <code>.puml</code>) e imágenes exportadas.</li>
+      <li>Carpeta <code>/evidencias</code> con registros de <code>pytest</code>, <code>docker compose ps</code>, trazas, logs, circuit breaker y caos.</li>
+      <li>Servicios, pruebas (<code>python -m pytest -q</code>) y despliegue (<code>docker compose up -d</code>) sin secretos ni <code>.env</code>.</li>
+    </ul>
+  </div>
+</body>
+</html>

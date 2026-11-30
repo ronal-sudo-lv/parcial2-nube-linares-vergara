@@ -1,0 +1,6 @@
+Fecha de verificacion: 2026-11-29
+Servicios en Docker (Up / healthy, /health -> 200):
+- pedidos-service (:8002): redis=true, db=true
+- pagos-service (:8003): status=ok (liveness), /health/ready -> 200 (503 si falta BD o Redis)
+- notificaciones-ops-service (:8004): redis=true, consumidor Redis Stream activo en stream:ordenes / cg-notificaciones-ops
+Paquete previo verificado con unzip -t: sin errores.

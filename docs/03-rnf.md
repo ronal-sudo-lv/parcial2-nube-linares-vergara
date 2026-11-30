@@ -1,0 +1,13 @@
+# Requisitos No Funcionales (RNF) y Escenarios de Calidad (ISO/IEC 25010)
+
+## 1. Matriz de Atributos de Calidad
+
+| ID | Atributo de Calidad | Escenario de Calidad (Estímulo → Respuesta → Métrica) | Táctica Arquitectónica Aplicada |
+|---|---|---|---|
+| **RNF-01** | **Rendimiento / Latencia** | Ante 100 consultas concurrentes al catálogo de hardware, el sistema responde desde caché sin saturar la base de datos en **menos de 150 ms (p95)**. | Patrón *Cache-Aside* con Redis y TTL configurable + invalidación por eventos. |
+| **RNF-02** | **Disponibilidad y Tolerancia a Fallos** | Si la pasarela de pagos presenta latencia mayor a 3 s o errores 5xx consecutivos (5 fallos), el circuito se abre en **menos de 500 ms** devolviendo respuesta degradada controlada sin bloquear hilos. | *Timeouts* explícitos (`httpx`), *Retries* con backoff exponencial (`tenacity`) y *Circuit Breaker* (`pybreaker`). |
+| **RNF-03** | **Consistencia e Idempotencia** | Si un cliente reintenta un pago 3 veces por caída de red usando la misma `Idempotency-Key`, el sistema ejecuta el cobro **exactamente 1 vez** y devuelve el mismo comprobante. | Almacenamiento de llaves de idempotencia en Redis + restricción única en PostgreSQL. |
+| **RNF-04** | **Confiabilidad de Eventos** | Ante una caída temporal de Trello API o del consumidor de notificaciones, **0% de eventos `OrdenPagada` se pierden** y se reprocesan al restaurarse el servicio. | Patrón *Transactional Outbox* + *Redis Streams Consumer Groups* + reintentos con *Dead Letter Queue (DLQ)*. |
+| **RNF-05** | **Seguridad** | Cualquier petición a endpoints de administración o creación de órdenes sin token JWT válido o con rol insuficiente es rechazada en **menos de 50 ms** con código `401`/`403`. | Validación stateless de JWT mediante JWKS, RBAC por endpoint y principio de mínimo privilegio. |
+| **RNF-06** | **Observabilidad** | Cada petición que atraviesa el BFF hacia catálogo, pedidos y pagos mantiene un `trace_id` único permitiendo reconstruir el **100% del flujo distribuido**. | Instrumentación con **OpenTelemetry** y propagación de contexto W3C (`traceparent`). |
+| **RNF-07** | **Eficiencia de Recursos** | La pila completa de microservicios y bases de datos se ejecuta localmente en un entorno de **8 GB de RAM** sin degradación ni *Out-Of-Memory (OOM)*. | Imágenes Docker *multi-stage* ligeras (`python:3.13-slim`), límites de memoria en `docker-compose.yml` y consolidación en Redis Streams. |

@@ -1,0 +1,28 @@
+sequenceDiagram
+  autonumber
+  actor C as Cliente
+  participant E as Edge
+  participant B as checkout-bff
+  participant P as pedidos-service
+  participant G as pagos-service
+  participant X as Pasarela externa
+  participant N as notificaciones-ops (opcional)
+  C->>E: POST /v1/checkout (JWT, Idempotency-Key)
+  E->>B: reenvia (timeout 25 s)
+  B->>P: POST /orders (timeout 3 s)
+  P-->>B: 201 PENDIENTE_PAGO
+  B->>G: POST /payments (timeout 16 s)
+  loop hasta 3 intentos, backoff 0,2 s / 0,4 s
+    G->>X: POST /charges (conexion 1 s, lectura 3 s)
+    X--xG: timeout / 503 (fallo transitorio)
+  end
+  Note over G: 5 fallos seguidos: breaker CLOSED a OPEN
+  G-->>B: 503 PASARELA_NO_DISPONIBLE + Retry-After
+  B->>B: compensa: libera reserva, orden sigue PENDIENTE_PAGO
+  par fuente opcional (timeout 0,8 s)
+    B->>N: GET seguimiento
+    N--xB: sin respuesta
+  end
+  Note over B: fallback sin inventar datos: seguimiento=null, degradado=true
+  B-->>C: 503 (critica) o 200 degradado (opcional)
+  Note over G,X: tras 30 s el breaker pasa a HALF_OPEN y prueba 1 llamada

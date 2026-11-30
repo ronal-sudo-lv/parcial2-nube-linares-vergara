@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest>=8.3,<10.0
+pytest-asyncio>=0.24,<2.0
+fakeredis>=2.26,<3.0
+ruff>=0.8,<1.0

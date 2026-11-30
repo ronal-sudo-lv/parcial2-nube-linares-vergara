@@ -1,0 +1,30 @@
+flowchart LR
+  cli(["Cliente / Admin / Operador"])
+  subgraph TC["TechCore Cloud - red Docker (todos exportan trazas OTLP a Jaeger :4318)"]
+    edge["edge (Traefik)<br/>/v1, 429"]
+    bff["checkout-bff"]
+    cat["catalogo-service"]
+    ped["pedidos-service<br/>+ worker Outbox"]
+    pag["pagos-service<br/>+ ACL"]
+    not["notificaciones-ops<br/>worker"]
+    pg[("PostgreSQL<br/>esquema por servicio")]
+    rd[("Redis<br/>cache / idempotencia / Streams")]
+  end
+  pas["Pasarela de pagos"]
+  tr["Trello API"]
+  wa["WhatsApp"]
+  cli -->|"HTTPS + JWT"| edge
+  edge --> bff
+  bff --> cat
+  bff --> ped
+  bff --> pag
+  cat --> pg
+  ped --> pg
+  pag --> pg
+  cat -.-> rd
+  pag -.-> rd
+  ped -.->|"XADD"| rd
+  rd -.->|"XREADGROUP"| not
+  pag ==>|"timeout+retry+breaker"| pas
+  not ==> tr
+  not ==> wa
