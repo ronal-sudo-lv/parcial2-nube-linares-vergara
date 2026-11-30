@@ -3,31 +3,58 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Parcial 2 — Microservicios Resilientes, Observables y Seguros</title>
+  <title>TechCore Cloud — Parcial 2 (Microservicios Resilientes, Observables y Seguros)</title>
   <style>
-    body { font-family: Arial, sans-serif; max-width: 920px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; color: #1f2937; }
-    h1, h2 { color: #0f172a; }
-    .card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1rem; background: #f9fafb; }
-    code { background: #e5e7eb; padding: 0.15rem 0.35rem; border-radius: 4px; }
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1.25rem; line-height: 1.6; color: #1f2937; background: #f8fafc; }
+    header { background: #0f172a; color: #f8fafc; padding: 1.75rem; border-radius: 10px; margin-bottom: 1.5rem; }
+    header h1 { margin: 0 0 0.4rem 0; font-size: 1.65rem; }
+    header p { margin: 0.2rem 0; color: #cbd5e1; font-size: 0.95rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1.25rem; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+    .card h2, .card h3 { margin-top: 0; color: #0f172a; }
+    code { background: #f1f5f9; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #0f172a; }
+    a { color: #2563eb; text-decoration: none; font-weight: 500; }
+    a:hover { text-decoration: underline; }
+    .badge { display: inline-block; background: #dbeafe; color: #1e40af; font-size: 0.78rem; font-weight: 600; padding: 0.15rem 0.55rem; border-radius: 999px; margin-bottom: 0.5rem; }
   </style>
 </head>
 <body>
-  <h1>Parcial 2 — Segundo Corte (35 %)</h1>
-  <p><strong>Asignatura:</strong> Lenguajes de Programación para Aplicaciones de Nube (1534) — Politécnico Internacional I.E.S.</p>
-  <p><strong>Docente:</strong> Edgar Humberto Angel Millán</p>
+  <header>
+    <h1>TechCore Cloud — Parcial 2 (35 %)</h1>
+    <p><strong>Asignatura:</strong> Lenguajes de Programación para Aplicaciones de Nube (1534) — Politécnico Internacional I.E.S.</p>
+    <p><strong>Integrante:</strong> Ronal Adolfo Linares Vergara (Grupo G01) · <strong>Docente:</strong> Edgar Humberto Angel Millán</p>
+  </header>
 
   <div class="card">
-    <h2>Arquitectura y Alcance</h2>
-    <p>Sistema de microservicios en Python 3.13, FastAPI, Pydantic v2, <code>httpx</code>, <code>PyJWT</code>, OpenTelemetry y Docker Compose v2, con punto de entrada único, BFF con agregación asíncrona, resiliencia y observabilidad.</p>
+    <h2>Resumen de Arquitectura</h2>
+    <p>Plataforma de gestión de órdenes, pagos idempotentes y notificaciones operativas diseñada bajo arquitectura de microservicios desacoplados con <strong>Python 3.13</strong>, <strong>FastAPI</strong>, <strong>Pydantic v2</strong>, <strong>PostgreSQL</strong>, <strong>Redis Streams</strong>, <strong>OpenTelemetry (Jaeger)</strong> y <strong>Docker Compose v2</strong>.</p>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <span class="badge">Servicio Core · :8002</span>
+      <h3>pedidos-service</h3>
+      <p>Gestión del ciclo de vida de órdenes con patrón <em>Transactional Outbox</em>, persistencia en PostgreSQL, validación JWT/RBAC y publicación de eventos en Redis.</p>
+    </div>
+    <div class="card">
+      <span class="badge">Servicio Core · :8003</span>
+      <h3>pagos-service</h3>
+      <p>Procesamiento de pagos y reembolsos con llaves de idempotencia, <em>Anti-Corruption Layer (PasarelaACL)</em>, <code>httpx</code> con timeouts acotados, <em>Retry</em> y <em>Circuit Breaker</em>.</p>
+    </div>
+    <div class="card">
+      <span class="badge">Consumidor · :8004</span>
+      <h3>notificaciones-ops-service</h3>
+      <p>Consumidor asíncrono en Redis Streams (<code>stream:ordenes</code> / <code>cg-notificaciones-ops</code>) para alertas operativas desacopladas con tolerancia a fallos y DLQ.</p>
+    </div>
   </div>
 
   <div class="card">
-    <h2>Entregables incluidos</h2>
+    <h2>Artefactos y Documentación del Repositorio</h2>
     <ul>
-      <li>Documento técnico PDF (máximo 12 páginas) y declaración de uso de herramientas.</li>
-      <li>Carpeta <code>/docs</code> con diagramas fuente (<code>.mmd</code> / <code>.puml</code>) e imágenes exportadas.</li>
-      <li>Carpeta <code>/evidencias</code> con registros de <code>pytest</code>, <code>docker compose ps</code>, trazas, logs, circuit breaker y caos.</li>
-      <li>Servicios, pruebas (<code>python -m pytest -q</code>) y despliegue (<code>docker compose up -d</code>) sin secretos ni <code>.env</code>.</li>
+      <li><a href="https://github.com/ronal-sudo-lv/parcial2-nube-linares-vergara/blob/main/Documento_Tecnico_P2_TechCore_Cloud.pdf" target="_blank">Documento Técnico PDF (Anexo B y Declaración de Herramientas)</a></li>
+      <li><a href="https://github.com/ronal-sudo-lv/parcial2-nube-linares-vergara/tree/main/docs" target="_blank">Carpeta <code>/docs</code>: Diagramas C4 nivel 2, Secuencia de falla (.mmd) y 5 ADRs</a></li>
+      <li><a href="https://github.com/ronal-sudo-lv/parcial2-nube-linares-vergara/tree/main/evidencias" target="_blank">Carpeta <code>/evidencias</code>: Registros de verificación, trazas y servicios activos</a></li>
+      <li><a href="https://github.com/ronal-sudo-lv/parcial2-nube-linares-vergara/tree/main/services" target="_blank">Carpeta <code>/services</code> y <code>/infra</code>: Microservicios, Docker Compose y pruebas <code>pytest</code></a></li>
     </ul>
   </div>
 </body>
