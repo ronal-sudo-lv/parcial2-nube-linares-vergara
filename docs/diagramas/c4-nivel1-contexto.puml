@@ -1,0 +1,26 @@
+@startuml c4-nivel1-contexto
+' C4 Nivel 1 - Contexto. Fuente editable (PlantUML sin librerías externas).
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam rectangle {
+  BackgroundColor<<sistema>> #1F3A5F
+  FontColor<<sistema>> white
+  BackgroundColor<<externo>> #E5E7EB
+}
+left to right direction
+actor "Cliente" as cli
+actor "Operador logístico" as ope
+actor "Administrador" as adm
+rectangle "TechCore Cloud\nPlataforma de comercio electrónico de hardware:\nórdenes, pagos idempotentes y operaciones" <<sistema>> as tc
+rectangle "Pasarela de pagos\n(sistema externo simulado)" <<externo>> as pas
+rectangle "Trello\n(tablero operativo)" <<externo>> as tr
+rectangle "WhatsApp\n(click-to-chat wa.me)" <<externo>> as wa
+rectangle "Jaeger\n(trazas distribuidas)" <<externo>> as jg
+cli --> tc : HTTPS + JWT\ncrea órdenes y paga
+ope --> tc : HTTPS + JWT\nconsulta y cambia estados
+adm --> tc : HTTPS + JWT\nadministra
+tc --> pas : HTTP + Idempotency-Key\ncobros y reembolsos
+tc --> tr : REST\ntarjetas de alistamiento
+tc --> wa : enlace wa.me\navisos al cliente
+tc ..> jg : OTLP/HTTP :4318
+@enduml

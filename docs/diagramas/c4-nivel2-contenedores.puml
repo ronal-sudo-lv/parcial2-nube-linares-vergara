@@ -1,0 +1,33 @@
+@startuml c4-nivel2-contenedores
+' C4 Nivel 2 - Contenedores. Fuente editable.
+skinparam shadowing false
+skinparam defaultFontName Arial
+actor "Cliente / Operador / Admin" as cli
+rectangle "TechCore Cloud (red Docker)" {
+  rectangle "Traefik (edge)\nexposedByDefault=false, rutas /v1, rate limit 429" as edge
+  rectangle "pedidos-service\nFastAPI + worker Outbox" as ped
+  rectangle "pagos-service\nFastAPI + ACL pasarela\nretry + Circuit Breaker" as pag
+  rectangle "notificaciones-ops-service\nconsumidor de Streams\nDLQ + Circuit Breaker Trello" as not
+  database "PostgreSQL 16\nun esquema por servicio" as pg
+  database "Redis 7\nidemp:* | stream:ordenes | stream:ordenes:dlq" as rd
+  rectangle "Jaeger\nUI :16686, OTLP :4318" as jg
+}
+rectangle "Pasarela de pagos (simulada)" as pas
+rectangle "Trello API" as tr
+rectangle "WhatsApp wa.me" as wa
+cli --> edge : HTTPS + JWT
+edge --> ped
+edge --> pag
+edge --> not
+ped --> pg : orden + outbox_events\n(1 transacción)
+pag --> pg : pagos, reembolsos
+pag --> rd : SET NX / DONE
+ped --> rd : XADD stream:ordenes
+rd --> not : XREADGROUP + XACK
+pag --> pas : timeout, retry, breaker
+not --> tr
+not --> wa
+ped ..> jg : OTLP
+pag ..> jg : OTLP
+not ..> jg : OTLP
+@enduml

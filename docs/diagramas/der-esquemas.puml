@@ -1,0 +1,74 @@
+@startuml der-esquemas
+' DER de pedidos_schema y pagos_schema (infra/init-schemas.sql crea roles y esquemas; las tablas las crea cada servicio al arrancar)
+skinparam shadowing false
+hide circle
+entity "pedidos_schema.ordenes" as ordenes {
+  * id : uuid <<PK>>
+  --
+  * usuario_id : varchar(120) <<idx>>
+  * estado : varchar(32)
+  * total_cop : numeric(14,2)
+  trello_card_id : varchar(120)
+  * creada_en : timestamptz
+  * actualizada_en : timestamptz
+}
+entity "pedidos_schema.orden_items" as items {
+  * id : uuid <<PK>>
+  --
+  * orden_id : uuid <<FK, ON DELETE CASCADE>>
+  * producto_id : uuid
+  * nombre_snapshot : varchar(200)
+  * cantidad : int
+  * precio_unitario_cop : numeric(14,2)
+}
+entity "pedidos_schema.outbox_events" as outbox {
+  * id : uuid <<PK>>
+  --
+  * aggregate_id : uuid <<idx>>
+  * event_type : varchar(80)
+  * payload : json
+  * published : boolean <<idx, default false>>
+  * created_at : timestamptz
+  published_at : timestamptz
+  error_detail : text
+}
+entity "pagos_schema.pagos" as pagos {
+  * id : uuid <<PK>>
+  --
+  * orden_id : uuid <<idx>>
+  usuario_id : varchar(120) <<idx>>
+  * idempotency_key : varchar(128) <<UNIQUE>>
+  * request_hash : varchar(64)
+  * monto_cop : numeric(14,2) <<CHECK > 0>>
+  * moneda : varchar(3)
+  * modo_pasarela : varchar(20) <<CHECK>>
+  * estado : varchar(20) <<CHECK>>
+  referencia_externa : varchar(100)
+  motivo_rechazo : varchar(200)
+  trace_id : varchar(32)
+  * creado_en : timestamptz
+  * actualizado_en : timestamptz
+}
+entity "pagos_schema.reembolsos" as reemb {
+  * id : uuid <<PK>>
+  --
+  * pago_id : uuid <<FK>>
+  * idempotency_key : varchar(128) <<UNIQUE>>
+  * request_hash : varchar(64)
+  * monto_cop : numeric(14,2) <<CHECK > 0>>
+  * motivo : varchar(200)
+  * estado : varchar(20) <<CHECK>>
+  referencia_externa : varchar(100)
+  motivo_fallo : varchar(200)
+  trace_id : varchar(32)
+  * creado_en : timestamptz
+}
+ordenes ||--o{ items : contiene
+ordenes ||..o{ outbox : "aggregate_id (lógica)"
+ordenes ||..o{ pagos : "orden_id (lógica entre esquemas)"
+pagos ||--o{ reemb : pago_id
+note bottom of pagos
+  Índice único parcial uq_pagos_orden_aprobado:
+  una sola fila APROBADO por orden_id.
+end note
+@enduml

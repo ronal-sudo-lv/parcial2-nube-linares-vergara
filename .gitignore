@@ -1,0 +1,10 @@
+.env
+infra/.env
+.claves/
+*.pem
+*.key
+*.db
+__pycache__/
+.venv/
+node_modules/
+.pytest_cache/

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dulce Capricho — Cosméticos y Peluches</title>
+  <meta name="description" content="Tienda virtual de cosméticos y peluches. Catálogo en vivo, pago seguro y seguimiento de tu pedido.">
+  <link rel="icon" href="/img/oso.svg" type="image/svg+xml">
+  <!-- Tailwind por CDN (versión fija): sin Node ni build. Para producción sin Internet usa el CLI standalone (ver frontend/README.md). -->
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script>
+    tailwind.config = { theme: { extend: {
+      colors: { brand: { 50: "#fff1f5", 100: "#ffe0ea", 200: "#ffc2d4", 400: "#f4708f", 500: "#e0456f", 600: "#c42f59", 700: "#9f2347" }, crema: "#fffaf5", tinta: "#2d2a32" },
+      fontFamily: { display: ["Georgia", "Cambria", "serif"] } } } };
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <script src="/js/env.js"></script>
+</head>
+<body class="bg-crema text-tinta antialiased">
+  <a href="#catalogo" class="sr-only focus:not-sr-only focus:absolute focus:m-2 focus:rounded focus:bg-white focus:px-3 focus:py-2">Saltar al catálogo</a>
+
+  <header class="sticky top-0 z-30 border-b border-brand-100 bg-crema/95 backdrop-blur">
+    <div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
+      <a href="/" class="flex items-center gap-2 font-display text-xl font-bold text-brand-600">
+        <img src="/img/conejo.svg" alt="" class="h-9 w-9 rounded-full"> Dulce Capricho
+      </a>
+      <label class="ml-auto hidden flex-1 max-w-sm sm:block">
+        <span class="sr-only">Buscar productos</span>
+        <input id="buscar" type="search" placeholder="Buscar labial, oso, sérum…" class="w-full rounded-full border border-brand-200 bg-white px-4 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200">
+      </label>
+      <button id="btn-pedido" class="hidden rounded-full border border-brand-200 px-3 py-2 text-sm font-medium hover:bg-brand-50" type="button">Mi pedido</button>
+      <button id="btn-carrito" class="relative ml-auto rounded-full bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 sm:ml-0" type="button" aria-label="Abrir carrito">
+        🛍️ <span id="total-header">$ 0</span>
+        <span id="badge-carrito" class="absolute -right-1 -top-1 hidden h-5 min-w-[1.25rem] rounded-full bg-tinta px-1 text-xs leading-5">0</span>
+      </button>
+    </div>
+    <div class="px-4 pb-3 sm:hidden"><input id="buscar-movil" type="search" placeholder="Buscar productos…" class="w-full rounded-full border border-brand-200 bg-white px-4 py-2 text-sm"></div>
+  </header>
+
+  <section class="bg-gradient-to-br from-brand-100 via-crema to-amber-50">
+    <div class="mx-auto grid max-w-6xl items-center gap-6 px-4 py-10 md:grid-cols-2">
+      <div>
+        <p class="text-sm font-semibold uppercase tracking-widest text-brand-600">Nueva colección</p>
+        <h1 class="mt-2 font-display text-4xl font-bold leading-tight md:text-5xl">Belleza que se estrena y peluches que se abrazan</h1>
+        <p class="mt-3 max-w-md text-tinta/80">Catálogo actualizado en vivo, pago seguro y seguimiento de tu pedido paso a paso.</p>
+        <a href="#catalogo" class="mt-5 inline-block rounded-full bg-tinta px-6 py-3 font-semibold text-white hover:bg-brand-700">Ver productos</a>
+      </div>
+      <div class="hidden justify-end gap-3 md:flex" aria-hidden="true">
+        <img src="/img/oso.svg" alt="" class="h-44 w-44 rotate-[-6deg] rounded-3xl shadow-lg">
+        <img src="/img/labial.svg" alt="" class="mt-8 h-44 w-44 rotate-[5deg] rounded-3xl shadow-lg">
+      </div>
+    </div>
+  </section>
+
+  <main id="catalogo" class="mx-auto max-w-6xl px-4 py-8">
+    <div class="mb-5 flex flex-wrap items-center gap-2" role="tablist" aria-label="Categorías">
+      <button class="chip" data-cat="" role="tab" type="button">Todo</button>
+      <button class="chip" data-cat="cosmeticos" role="tab" type="button">💄 Cosméticos</button>
+      <button class="chip" data-cat="peluches" role="tab" type="button">🧸 Peluches</button>
+      <span id="estado-vivo" class="ml-auto text-xs text-tinta/60" role="status"></span>
+    </div>
+    <div id="aviso" class="mb-4 hidden rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm" role="alert"></div>
+    <div id="grid" class="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4" aria-live="polite"></div>
+    <p id="vacio" class="hidden py-16 text-center text-tinta/60">No encontramos productos con ese filtro.</p>
+    <nav id="paginacion" class="mt-8 flex justify-center gap-2" aria-label="Paginación"></nav>
+  </main>
+
+  <footer class="border-t border-brand-100 py-8 text-center text-sm text-tinta/60">
+    <p>Dulce Capricho · Pagos procesados por la pasarela del comercio · Atención por WhatsApp <a id="link-wa" class="font-medium text-brand-600 underline" href="#" target="_blank" rel="noopener">Escríbenos</a></p>
+  </footer>
+
+  <!-- Carrito -->
+  <div id="velo" class="fixed inset-0 z-40 hidden bg-tinta/50" data-cerrar></div>
+  <aside id="panel-carrito" class="fixed right-0 top-0 z-50 flex h-full w-full max-w-md translate-x-full flex-col bg-white shadow-2xl transition-transform" aria-label="Carrito de compras" aria-hidden="true">
+    <div class="flex items-center justify-between border-b px-5 py-4">
+      <h2 class="font-display text-xl font-bold">Tu carrito</h2>
+      <button class="rounded-full p-2 hover:bg-brand-50" data-cerrar type="button" aria-label="Cerrar">✕</button>
+    </div>
+    <ul id="lista-carrito" class="flex-1 divide-y overflow-y-auto px-5"></ul>
+    <p id="carrito-vacio" class="px-5 py-16 text-center text-tinta/60">Tu carrito está vacío.</p>
+    <div class="border-t px-5 py-4">
+      <div class="flex justify-between text-lg font-bold"><span>Total</span><span id="total-carrito">$ 0</span></div>
+      <button id="btn-checkout" class="mt-3 w-full rounded-full bg-brand-600 py-3 font-semibold text-white hover:bg-brand-700 disabled:opacity-40" type="button">Ir a pagar</button>
+    </div>
+  </aside>
+
+  <!-- Checkout / comprobante -->
+  <dialog id="dlg-checkout" class="w-[min(92vw,34rem)] rounded-2xl p-0 shadow-2xl backdrop:bg-tinta/60">
+    <div class="p-6">
+      <div class="flex items-start justify-between"><h2 id="dlg-titulo" class="font-display text-2xl font-bold">Resumen de tu compra</h2>
+        <button id="dlg-cerrar" class="rounded-full p-2 hover:bg-brand-50" type="button" aria-label="Cerrar">✕</button></div>
+      <div id="dlg-contenido" class="mt-4"></div>
+    </div>
+  </dialog>
+
+  <div id="toast" class="pointer-events-none fixed bottom-5 left-1/2 z-[60] -translate-x-1/2 rounded-full bg-tinta px-5 py-3 text-sm text-white opacity-0 transition-opacity" role="status"></div>
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

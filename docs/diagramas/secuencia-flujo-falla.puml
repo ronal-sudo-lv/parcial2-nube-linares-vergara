@@ -1,0 +1,39 @@
+@startuml secuencia-flujo-falla
+' Flujo de falla: timeout en pasarela, reintentos, Circuit Breaker y Dead-Letter Queue
+autonumber
+skinparam shadowing false
+actor Cliente as C
+participant "pagos-service" as G
+queue Redis as R
+participant "Circuit Breaker" as K
+participant "Pasarela externa" as X
+participant "notificaciones-ops" as N
+participant Trello as TR
+queue "stream:ordenes:dlq" as Q
+C -> G : POST /payments (Idempotency-Key)
+G -> R : SET NX IN_PROGRESS
+loop hasta 3 intentos, espera 0,2 s y 0,4 s
+  G -> K : permitir()
+  G -> X : POST /charges (conexión 1 s, lectura 3 s)
+  X --> G : timeout / 503
+  G -> K : registrar_fallo()
+end
+note over K : 5 fallos consecutivos: CLOSED pasa a OPEN
+G -> R : DEL reserva IN_PROGRESS (el cliente puede reintentar)
+G --> C : 503 PASARELA_NO_DISPONIBLE + Retry-After
+C -> G : POST /payments (nueva petición)
+G -> K : permitir()
+K --> G : CircuitBreakerError (fail-fast, sin red)
+G --> C : 503 CIRCUITO_ABIERTO + Retry-After
+note over K : tras 30 s: HALF_OPEN y 1 llamada de prueba
+N -> TR : POST /1/cards
+TR --> N : 5xx o timeout (cuenta para el breaker de Trello)
+note over N : sin XACK: queda pendiente y se relee con id 0
+loop siguientes ciclos, hasta 5 entregas
+  N -> TR : reintento
+  TR --> N : falla
+end
+N -> Q : XADD (origen, message_id, motivo)
+N -> R : XACK (sale de pendientes)
+note over N, Q : payload corrupto: va a la DLQ de inmediato, sin reintentos
+@enduml

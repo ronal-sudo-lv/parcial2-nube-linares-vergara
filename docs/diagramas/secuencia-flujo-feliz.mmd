@@ -1,0 +1,37 @@
+sequenceDiagram
+  autonumber
+  actor C as Cliente
+  actor O as Operador/Admin
+  participant T as Traefik
+  participant P as pedidos-service
+  participant DB as PostgreSQL
+  participant R as Redis
+  participant G as pagos-service
+  participant X as Pasarela (ACL)
+  participant N as notificaciones-ops
+  participant TR as Trello
+  C->>T: POST /orders (JWT, traceparent)
+  T->>P: reenvía
+  P->>DB: INSERT orden + items + outbox_events (1 commit)
+  P-->>C: 201 PENDIENTE_PAGO + X-Trace-Id
+  loop worker cada 1 s
+    P->>DB: SELECT outbox pendientes FOR UPDATE SKIP LOCKED
+    P->>R: XADD stream:ordenes (OrdenCreada)
+    P->>DB: published = true
+  end
+  C->>T: POST /payments (Idempotency-Key)
+  T->>G: reenvía
+  G->>R: SET idemp:pago:KEY IN_PROGRESS NX EX 60
+  G->>X: POST /charges (Idempotency-Key, timeout 1 s + 3 s)
+  X-->>G: APROBADO + referencia_externa
+  G->>DB: INSERT pagos (UNIQUE llave, UNIQUE orden aprobada)
+  G->>R: SET DONE respuesta EX 24 h
+  G-->>C: 201 APROBADO
+  O->>P: PATCH /orders/{id}/status PAGADA (manual, no automático)
+  P->>DB: UPDATE orden + INSERT outbox OrdenPagada (1 commit)
+  P->>R: XADD stream:ordenes (OrdenPagada) via worker
+  N->>R: XREADGROUP cg-notificaciones-ops
+  R-->>N: OrdenPagada + trace_id
+  N->>TR: POST /1/cards (tarjeta de alistamiento)
+  N->>N: construye enlace wa.me para el cliente
+  N->>R: XACK

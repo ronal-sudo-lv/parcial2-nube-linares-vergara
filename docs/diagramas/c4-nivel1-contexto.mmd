@@ -1,0 +1,16 @@
+flowchart TB
+  cli(["Cliente<br/>compra hardware y consulta sus órdenes"])
+  ope(["Operador logístico<br/>alista y despacha pedidos"])
+  adm(["Administrador<br/>pasarela simulada, reembolsos, auditoría"])
+  tc["TechCore Cloud<br/>Plataforma de comercio electrónico de hardware:<br/>órdenes, pagos idempotentes y operaciones"]
+  pas["Pasarela de pagos<br/>sistema externo (simulado)"]
+  tr["Trello<br/>tablero operativo"]
+  wa["WhatsApp<br/>click-to-chat"]
+  jg["Jaeger<br/>trazas distribuidas"]
+  cli -->|"HTTPS + JWT: crea órdenes, paga"| tc
+  ope -->|"HTTPS + JWT: consulta y cambia estados"| tc
+  adm -->|"HTTPS + JWT: administra"| tc
+  tc -->|"HTTP + Idempotency-Key: cobros y reembolsos"| pas
+  tc -->|"REST: tarjetas de alistamiento"| tr
+  tc -->|"enlace wa.me: avisos al cliente"| wa
+  tc -.->|"OTLP/HTTP :4318"| jg

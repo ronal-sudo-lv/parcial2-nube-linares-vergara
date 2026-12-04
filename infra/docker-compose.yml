@@ -1,0 +1,268 @@
+# =============================================================================
+# TechCore Cloud - Docker Compose (diseñado para 8 GB de RAM)
+#
+# Presupuesto de memoria (mem_limit):
+#   postgres 512m + redis 256m + jaeger 256m + 4 servicios x 256m + frontend 64m = ~2.1 GB
+#   => deja >5 GB libres para el SO, el IDE y las pruebas de carga.
+#
+# Uso (docker-compose v1 1.29.2):
+#   cp .env.example .env                       # una sola vez
+#   mkdir -p ../frontend/img/uploads && chmod 777 ../frontend/img/uploads   # fotos subidas por WhatsApp
+#   docker-compose up -d --build   # postgres, redis, jaeger, catalogo, pedidos, pagos, notificaciones y frontend
+#
+# Tienda web: http://localhost:8080   Catálogo: :8001   Pedidos: :8002   Pagos: :8003   Notificaciones: :8004
+# checkout-bff sigue SIN implementarse: permanece bajo profiles: ["completo"] y no se construye.
+# =============================================================================
+
+x-env-comun: &env-comun
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  OTEL_ENABLED: ${OTEL_ENABLED:-true}
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318}
+  REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+  # Orígenes del navegador autorizados (CORS). La tienda web vive en http://localhost:8080.
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080}
+
+x-env-jwt: &env-jwt
+  JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en infra/.env}
+  JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+  JWT_JWKS_URL: ${JWT_JWKS_URL:-}
+  JWT_ISSUER: ${JWT_ISSUER:-techcore-cloud}
+  JWT_AUDIENCE: ${JWT_AUDIENCE:-techcore-api}
+
+x-depende-de-infra: &depende-de-infra
+  postgres:
+    condition: service_healthy
+  redis:
+    condition: service_healthy
+  jaeger:
+    condition: service_started
+
+services:
+  # ---------------------------------------------------------------------------
+  # Infraestructura
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: techcore-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-techcore}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en infra/.env}
+      POSTGRES_DB: ${POSTGRES_DB:-techcore_db}
+    # Ajustes para poca RAM: 5 servicios x pool(5+5) = 50 conexiones máx.
+    command: >
+      postgres
+      -c shared_buffers=128MB
+      -c effective_cache_size=256MB
+      -c work_mem=4MB
+      -c maintenance_work_mem=32MB
+      -c max_connections=100
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init-schemas.sql:/docker-entrypoint-initdb.d/01-init-schemas.sql:ro
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-techcore} -d ${POSTGRES_DB:-techcore_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: techcore-redis
+    restart: unless-stopped
+    # volatile-lru: solo se expulsan claves con TTL (caché e idempotencia);
+    # los Streams (sin TTL) nunca se pierden por presión de memoria.
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - 192mb
+      - --maxmemory-policy
+      - volatile-lru
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Jaeger all-in-one con almacenamiento en memoria y receptor OTLP nativo.
+  # UI: http://localhost:16686
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    container_name: techcore-jaeger
+    restart: unless-stopped
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+      SPAN_STORAGE_TYPE: memory
+      MEMORY_MAX_TRACES: "2000"
+    ports:
+      - "16686:16686"   # UI
+      - "4318:4318"     # OTLP HTTP (útil si corres un servicio fuera de Docker)
+    mem_limit: 256m
+
+  # ---------------------------------------------------------------------------
+  # Microservicios
+  # ---------------------------------------------------------------------------
+  pagos-service:
+    build:
+      context: ../services/pagos-service
+    container_name: techcore-pagos
+    restart: unless-stopped
+    depends_on: *depende-de-infra
+    ports:
+      - "8003:8002"
+    environment:
+      <<: [*env-comun, *env-jwt]
+      SERVICE_NAME: pagos-service
+      DATABASE_URL: postgresql+asyncpg://pagos_user:${PAGOS_DB_PASSWORD:-pagos_dev_pwd}@postgres:5432/${POSTGRES_DB:-techcore_db}
+      DB_SCHEMA: pagos_schema
+      # El simulador de la pasarela vive en el mismo proceso (puerto interno 8002), pero
+      # se invoca por HTTP real para que timeouts, reintentos y Circuit Breaker sean auténticos.
+      # Se usa el DNS del servicio en la red de Docker (no 127.0.0.1:8000, donde no hay nadie).
+      PASARELA_BASE_URL: ${PASARELA_BASE_URL:-http://pagos-service:8002/pasarela-sim/v1}
+      PASARELA_MODO_INICIAL: ${PASARELA_MODO_INICIAL:-NORMAL}
+      PASARELA_TIMEOUT_CONEXION_S: ${PASARELA_TIMEOUT_CONEXION_S:-1.0}
+      PASARELA_TIMEOUT_LECTURA_S: ${PASARELA_TIMEOUT_LECTURA_S:-3.0}
+      PASARELA_MAX_INTENTOS: ${PASARELA_MAX_INTENTOS:-3}
+      PASARELA_BACKOFF_BASE_S: ${PASARELA_BACKOFF_BASE_S:-0.2}
+      PASARELA_BACKOFF_MAX_S: ${PASARELA_BACKOFF_MAX_S:-2.0}
+      BREAKER_FAIL_MAX: ${BREAKER_FAIL_MAX:-5}
+      BREAKER_RESET_TIMEOUT_S: ${BREAKER_RESET_TIMEOUT_S:-30}
+      SIM_LATENCIA_LENTA_MS: ${SIM_LATENCIA_LENTA_MS:-5000}
+      SIM_FALLOS_TRANSITORIOS: ${SIM_FALLOS_TRANSITORIOS:-2}
+      IDEMPOTENCY_TTL_S: ${IDEMPOTENCY_TTL_S:-86400}
+      # --- Pagos reales (la pasarela liquida a la cuenta bancaria/Nequi vinculada al comercio) ---
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-simulador}
+      WOMPI_PUBLIC_KEY: ${WOMPI_PUBLIC_KEY:-}
+      WOMPI_PRIVATE_KEY: ${WOMPI_PRIVATE_KEY:-}
+      WOMPI_INTEGRITY_SECRET: ${WOMPI_INTEGRITY_SECRET:-}
+      WOMPI_EVENTS_SECRET: ${WOMPI_EVENTS_SECRET:-}
+      MERCADOPAGO_ACCESS_TOKEN: ${MERCADOPAGO_ACCESS_TOKEN:-}
+      MERCADOPAGO_WEBHOOK_SECRET: ${MERCADOPAGO_WEBHOOK_SECRET:-}
+      CHECKOUT_RETORNO_URL: ${CHECKOUT_RETORNO_URL:-http://localhost:8080/}
+      WEBHOOK_PUBLIC_URL: ${WEBHOOK_PUBLIC_URL:-}
+      PEDIDOS_URL: ${PEDIDOS_URL:-http://pedidos-service:8000}
+      PAGOS_STREAM: ${PAGOS_STREAM:-stream:pagos}
+    mem_limit: 256m
+
+  pedidos-service:
+    build:
+      context: ../services/pedidos-service
+    container_name: techcore-pedidos
+    restart: unless-stopped
+    depends_on: *depende-de-infra
+    ports:
+      - "8002:8000"
+    environment:
+      <<: [*env-comun, *env-jwt]
+      SERVICE_NAME: pedidos-service
+      DATABASE_URL: postgresql+asyncpg://pedidos_user:${PEDIDOS_DB_PASSWORD:-pedidos_dev_pwd}@postgres:5432/${POSTGRES_DB:-techcore_db}
+      DB_SCHEMA: pedidos_schema
+      STREAM_ORDENES: ${STREAM_ORDENES:-stream:ordenes}
+      # pedidos-service lee el nombre del stream de OUTBOX_STREAM (campo outbox_stream de Settings).
+      OUTBOX_STREAM: ${STREAM_ORDENES:-stream:ordenes}
+      STREAM_CONSUMER_GROUP: ${STREAM_CONSUMER_GROUP:-ops-group}
+      # Tienda: validar precios y reservar/liberar stock en catalogo-service; consumir pago.aprobado/rechazado.
+      CATALOGO_URL: ${CATALOGO_URL:-http://catalogo-service:8000}
+      PAGOS_STREAM: ${PAGOS_STREAM:-stream:pagos}
+      # SOLO desarrollo: la tienda web obtiene un JWT de invitado en POST /auth/guest. En producción usa un IdP.
+      GUEST_TOKENS_ENABLED: ${GUEST_TOKENS_ENABLED:-true}
+    mem_limit: 256m
+
+  catalogo-service:
+    build:
+      context: ../services/catalogo-service
+    container_name: techcore-catalogo
+    restart: unless-stopped
+    depends_on: *depende-de-infra
+    ports:
+      - "8001:8000"
+    environment:
+      <<: [*env-comun, *env-jwt]
+      SERVICE_NAME: catalogo-service
+      DATABASE_URL: postgresql+asyncpg://catalogo_user:${CATALOGO_DB_PASSWORD:-catalogo_dev_pwd}@postgres:5432/${POSTGRES_DB:-techcore_db}
+      DB_SCHEMA: catalogo_schema
+      STREAM_ORDENES: ${STREAM_ORDENES:-stream:ordenes}
+      SEED_ENABLED: ${SEED_ENABLED:-true}   # inserta 6 productos de ejemplo solo si la tabla está vacía
+    mem_limit: 256m
+
+  notificaciones-ops-service:
+    build:
+      context: ../services/notificaciones-ops-service
+    container_name: techcore-notificaciones
+    restart: unless-stopped
+    depends_on: *depende-de-infra
+    ports:
+      - "8004:8000"
+    environment:
+      <<: [*env-comun, *env-jwt]
+      SERVICE_NAME: notificaciones-ops-service
+      DATABASE_URL: postgresql+asyncpg://notificaciones_user:${NOTIFICACIONES_DB_PASSWORD:-notificaciones_dev_pwd}@postgres:5432/${POSTGRES_DB:-techcore_db}
+      DB_SCHEMA: notificaciones_schema
+      PEDIDOS_URL: ${PEDIDOS_URL:-http://pedidos-service:8000}
+      STREAM_ORDENES: ${STREAM_ORDENES:-stream:ordenes}
+      STREAM_CONSUMER_GROUP: ${STREAM_CONSUMER_GROUP:-ops-group}
+      STREAM_DLQ: ${STREAM_DLQ:-stream:ordenes:dlq}
+      # Nombres que notificaciones-ops-service lee realmente (Settings.ordenes_stream / ordenes_dlq_stream).
+      # STREAM_CONSUMER_GROUP no se mapea a propósito: cambiar el grupo en vivo haría releer todo el stream.
+      ORDENES_STREAM: ${STREAM_ORDENES:-stream:ordenes}
+      ORDENES_DLQ_STREAM: ${STREAM_DLQ:-stream:ordenes:dlq}
+      TRELLO_MODO: ${TRELLO_MODO:-simulado}
+      TRELLO_BASE_URL: ${TRELLO_BASE_URL:-https://api.trello.com/1}
+      TRELLO_API_KEY: ${TRELLO_API_KEY:-}
+      TRELLO_TOKEN: ${TRELLO_TOKEN:-}
+      TRELLO_BOARD_ID: ${TRELLO_BOARD_ID:-}
+      TRELLO_LIST_PENDIENTE_ID: ${TRELLO_LIST_PENDIENTE_ID:-}
+      TRELLO_LIST_ENSAMBLE_ID: ${TRELLO_LIST_ENSAMBLE_ID:-}
+      TRELLO_LIST_DESPACHADO_ID: ${TRELLO_LIST_DESPACHADO_ID:-}
+      TRELLO_SYNC_INTERVALO_S: ${TRELLO_SYNC_INTERVALO_S:-30}
+      WHATSAPP_MODO: ${WHATSAPP_MODO:-enlace}
+      WHATSAPP_WEBHOOK_URL: ${WHATSAPP_WEBHOOK_URL:-}
+      WHATSAPP_NUMERO_NEGOCIO: ${WHATSAPP_NUMERO_NEGOCIO:-573000000000}
+      WHATSAPP_NUMERO_CLIENTE_DEMO: ${WHATSAPP_NUMERO_CLIENTE_DEMO:-573000000001}
+      SEGUIMIENTO_BASE_URL: ${SEGUIMIENTO_BASE_URL:-http://localhost:8000/seguimiento}
+      # --- WhatsApp Business Cloud API + ChatOps ---
+      WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
+      WHATSAPP_ADMIN_PHONE: ${WHATSAPP_ADMIN_PHONE:-}
+      WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+      CATALOGO_URL: ${CATALOGO_URL:-http://catalogo-service:8000}
+      TIENDA_URL: ${TIENDA_URL:-http://localhost:8080}
+      PAGOS_STREAM: ${PAGOS_STREAM:-stream:pagos}
+      # Fotos recibidas por WhatsApp: carpeta compartida con el frontend (Nginx las sirve en /img/uploads/).
+      MEDIA_DIR: /app/uploads
+      MEDIA_PUBLIC_PATH: /img/uploads
+    volumes:
+      - ../frontend/img/uploads:/app/uploads
+    mem_limit: 256m
+
+  frontend:
+    build:
+      context: ../frontend
+    container_name: techcore-frontend
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    environment:
+      # URLs que usa el NAVEGADOR (puertos publicados en el host)
+      CATALOGO_API: ${FRONTEND_CATALOGO_API:-http://localhost:8001}
+      PEDIDOS_API: ${FRONTEND_PEDIDOS_API:-http://localhost:8002}
+      PAGOS_API: ${FRONTEND_PAGOS_API:-http://localhost:8003}
+      WHATSAPP_TIENDA: ${WHATSAPP_NUMERO_NEGOCIO_PUBLICO:-}
+    volumes:
+      - ../frontend/img/uploads:/usr/share/nginx/html/img/uploads:ro
+    mem_limit: 64m
+
+volumes:
+  pgdata:
+  redisdata:

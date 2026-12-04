@@ -1,0 +1,61 @@
+erDiagram
+  PEDIDOS_ORDENES ||--o{ PEDIDOS_ORDEN_ITEMS : "contiene (FK CASCADE)"
+  PEDIDOS_ORDENES ||--o{ PEDIDOS_OUTBOX_EVENTS : "aggregate_id (lógica, sin FK)"
+  PEDIDOS_ORDENES ||--o{ PAGOS_PAGOS : "orden_id (lógica entre esquemas, sin FK)"
+  PAGOS_PAGOS ||--o{ PAGOS_REEMBOLSOS : "pago_id (FK)"
+  PEDIDOS_ORDENES {
+    uuid id PK
+    varchar120 usuario_id "idx"
+    varchar32 estado "PENDIENTE_PAGO PAGADA EN_ALISTAMIENTO ENVIADA CANCELADA"
+    numeric14_2 total_cop
+    varchar120 trello_card_id "nullable"
+    timestamptz creada_en
+    timestamptz actualizada_en
+  }
+  PEDIDOS_ORDEN_ITEMS {
+    uuid id PK
+    uuid orden_id FK
+    uuid producto_id "ref lógica a catálogo"
+    varchar200 nombre_snapshot
+    int cantidad
+    numeric14_2 precio_unitario_cop
+  }
+  PEDIDOS_OUTBOX_EVENTS {
+    uuid id PK
+    uuid aggregate_id "idx"
+    varchar80 event_type
+    json payload
+    boolean published "idx, default false"
+    timestamptz created_at
+    timestamptz published_at "nullable"
+    text error_detail "nullable"
+  }
+  PAGOS_PAGOS {
+    uuid id PK
+    uuid orden_id "idx"
+    varchar120 usuario_id "idx, nullable"
+    varchar128 idempotency_key UK "uq_pagos_idempotency_key"
+    varchar64 request_hash
+    numeric14_2 monto_cop "CHECK monto_cop mayor que 0"
+    varchar3 moneda "default COP"
+    varchar20 modo_pasarela "CHECK NORMAL LENTO FALLO_TRANSITORIO RECHAZO"
+    varchar20 estado "CHECK APROBADO RECHAZADO REEMBOLSADO"
+    varchar100 referencia_externa "nullable"
+    varchar200 motivo_rechazo "nullable"
+    varchar32 trace_id "nullable"
+    timestamptz creado_en
+    timestamptz actualizado_en
+  }
+  PAGOS_REEMBOLSOS {
+    uuid id PK
+    uuid pago_id FK
+    varchar128 idempotency_key UK "uq_reembolsos_idempotency_key"
+    varchar64 request_hash
+    numeric14_2 monto_cop "CHECK mayor que 0"
+    varchar200 motivo
+    varchar20 estado "CHECK COMPLETADO FALLIDO"
+    varchar100 referencia_externa "nullable"
+    varchar200 motivo_fallo "nullable"
+    varchar32 trace_id "nullable"
+    timestamptz creado_en
+  }
