@@ -123,7 +123,7 @@ export async function mostrarSeguimiento(pedidoId, avisar) {
       el("ol", { class: "mt-4" }, cancelada
         ? el("li", { class: "paso cancelado" }, el("span", { class: "punto" }, "✕"), "Pedido cancelado")
         : PASOS.map(([e, t], n) => el("li", { class: `paso ${n < idx || (n === idx && e === "ENVIADA") ? "hecho" : n === idx ? "actual" : ""}` }, el("span", { class: "punto" }, n < idx || (n === idx && e === "ENVIADA") ? "✓" : n + 1), t))),
-      orden.estado === "PENDIENTE_PAGO" ? el("button", { class: "mt-3 w-full rounded-full bg-brand-600 py-3 font-semibold text-white", type: "button", onclick: () => iniciarPago(orden.id, avisar) }, "Pagar ahora") : null,
+      orden.estado === "PENDIENTE_PAGO" ? el("button", { class: "mt-3 w-full rounded-full bg-brand-600 py-3 font-semibold text-white", type: "button", onclick: () => iniciarPago(orden.id, avisar) }, "Pagar ahora") : "",
       el("p", { class: "mt-3 text-xs text-tinta/60" }, "Se actualiza solo. También puedes consultar este ID por WhatsApp."));
     if (["ENVIADA", "CANCELADA"].includes(orden.estado)) clearInterval(timerPedido);
   };
