@@ -41,6 +41,7 @@ class Settings(BaseSettings):
 
     # Seguridad / JWT
     jwt_jwks_url: str = ""
+    jwt_leeway_s: int = 10
     jwt_issuer: str = ""
     jwt_audience: str = ""
     jwt_secret: str = "dev-secret-change-me"
