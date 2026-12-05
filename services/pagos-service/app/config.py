@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     pasarela_timeout_conexion_s: float = 3.0
     pasarela_timeout_lectura_s: float = 5.0
     pasarela_modo_inicial: str = "aprobado"
+pasarela_max_intentos: int = 3
     breaker_fail_max: int = 5
     breaker_reset_timeout_s: float = 30.0
     mercadopago_api_url: str = "https://api.mercadopago.com"
