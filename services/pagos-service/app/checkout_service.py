@@ -165,7 +165,7 @@ class CheckoutService:
             payload = {"orden_id": str(s.orden_id), "pago_id": str(s.pago_id) if s.pago_id else None, "sesion_id": str(s.id),
                        "referencia": s.referencia, "proveedor": s.proveedor, "usuario_id": s.usuario_id, "estado": s.estado,
                        "monto_cop": format(s.monto_cop.quantize(Decimal("0.01")), "f"), "motivo": s.motivo}
-            await self._redis.xadd(self._s.pagos_stream, {
+            await self._redis.xadd(getattr(self._s, "pagos_stream", getattr(self._s, "stream_pagos", "stream:pagos")), {
                 "event_id": f"{s.id}:{tipo}", "aggregate_id": str(s.orden_id), "event_type": tipo,
                 "trace_id": s.trace_id or _trace_id() or "", "payload": json.dumps(payload, ensure_ascii=False),
             })
